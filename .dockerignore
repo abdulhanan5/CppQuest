@@ -1,0 +1,25 @@
+# Keep secrets, local state and dev-only tooling out of the image.
+data/
+*.db
+*.db-shm
+*.db-wal
+.secret
+.env
+.env.*
+
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+
+.git/
+.gitignore
+.claude/
+.vscode/
+.idea/
+
+pentest.py
+README.md
+DEPLOY.md
+Dockerfile
+.dockerignore

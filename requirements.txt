@@ -1,0 +1,12 @@
+# CppQuest backend — direct dependencies (transitive deps resolve automatically).
+# Pinned to the versions this project was built and tested against.
+fastapi==0.141.1
+uvicorn==0.52.1
+pydantic==2.13.4
+email-validator==2.3.0
+
+# PostgreSQL driver. Only imported when DATABASE_URL is set; the SQLite backend
+# is stdlib and needs nothing here. [binary] ships prebuilt libpq wheels, so the
+# image does not need a compiler or libpq-dev.
+psycopg[binary]==3.3.4
+psycopg-pool==3.3.1

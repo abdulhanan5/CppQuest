@@ -1,0 +1,27 @@
+# Secrets and user data — never commit these.
+data/
+*.db
+*.db-shm
+*.db-wal
+.secret
+.env
+.env.*
+!.env.example
+
+# Python
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+
+# Editors / OS / tooling
+.vscode/
+.idea/
+.claude/settings.local.json
+.DS_Store
+Thumbs.db
+desktop.ini

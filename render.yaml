@@ -1,0 +1,38 @@
+# Render Blueprint. In the Render dashboard: New > Blueprint, point it at this
+# repo, and everything below is created for you.
+#
+# The values marked `sync: false` are secrets — Render prompts for them at
+# create time and never stores them in git. Fill them from your own notes:
+#
+#   CPPQUEST_SECRET  python -c "import secrets; print(secrets.token_urlsafe(48))"
+#   DATABASE_URL     the Neon connection string (must include sslmode=require)
+#
+# Free-tier realities this file accounts for:
+#   * No persistent disk        -> state lives in Neon Postgres, not on disk.
+#   * Spins down when idle      -> the first request after a nap takes ~30-60s,
+#                                  and the in-memory rate limiter resets, which
+#                                  is why login throttling is also written to
+#                                  the database (see security.login_guard).
+services:
+  - type: web
+    name: cppquest
+    runtime: docker
+    plan: free
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /api/health
+    envVars:
+      - key: CPPQUEST_ENV
+        value: production
+      # Render terminates TLS at its router and forwards X-Forwarded-For. Without
+      # this the whole internet shares one rate-limit bucket, and a single busy
+      # user locks everyone out.
+      - key: CPPQUEST_TRUST_PROXY
+        value: "1"
+      # Host allowlist — blocks Host-header poisoning. Update this the moment you
+      # attach a custom domain, or Render will serve it and the app will 400.
+      - key: CPPQUEST_ALLOWED_HOSTS
+        value: cppquest.onrender.com
+      - key: CPPQUEST_SECRET
+        sync: false
+      - key: DATABASE_URL
+        sync: false

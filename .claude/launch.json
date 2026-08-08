@@ -1,0 +1,16 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "cppquest",
+      "runtimeExecutable": "C:/Users/hanan/OneDrive/Desktop/New folder/.venv/Scripts/python.exe",
+      "runtimeArgs": [
+        "-m", "uvicorn", "backend.app:app",
+        "--host", "127.0.0.1", "--port", "8000",
+        "--app-dir", "C:/Users/hanan/OneDrive/Desktop/New folder",
+        "--log-level", "warning"
+      ],
+      "port": 8000
+    }
+  ]
+}
