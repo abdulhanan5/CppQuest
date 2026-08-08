@@ -28,8 +28,10 @@ services:
       # user locks everyone out.
       - key: CPPQUEST_TRUST_PROXY
         value: "1"
-      # Host allowlist — blocks Host-header poisoning. Update this the moment you
-      # attach a custom domain, or Render will serve it and the app will 400.
+      # Host allowlist — blocks Host-header poisoning. If "cppquest" is taken your
+      # service gets a different name; the app reads RENDER_EXTERNAL_HOSTNAME and
+      # adds the real one automatically, so a wrong guess here is not fatal. Add
+      # your custom domain to this list when you attach one.
       - key: CPPQUEST_ALLOWED_HOSTS
         value: cppquest.onrender.com
       - key: CPPQUEST_SECRET

@@ -53,6 +53,14 @@ app = FastAPI(title="CppQuest API", version="1.1", lifespan=lifespan,
 app.add_middleware(security.SecurityHeadersMiddleware)
 _allowed_hosts = [h.strip() for h in os.environ.get("CPPQUEST_ALLOWED_HOSTS", "*").split(",") if h.strip()]
 if _allowed_hosts and _allowed_hosts != ["*"]:
+    # The platform knows our real external hostname; trust it over a hand-typed
+    # one. Without this, a service that lands on a different name than the
+    # blueprint guessed would 400 every single request — the allowlist locking
+    # out the app itself rather than an attacker. Only consulted when an
+    # allowlist is actually in force; it must never widen a "*" default.
+    _platform_host = (os.environ.get("RENDER_EXTERNAL_HOSTNAME") or "").strip()
+    if _platform_host and _platform_host not in _allowed_hosts:
+        _allowed_hosts.append(_platform_host)
     app.add_middleware(TrustedHostMiddleware, allowed_hosts=_allowed_hosts)
 app.add_middleware(security.BodySizeLimitMiddleware)
 
