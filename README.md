@@ -213,7 +213,7 @@ host with no persistent disk `DATABASE_URL` is mandatory too. See
 | `CPPQUEST_ALLOWED_HOSTS` | `*` | Comma-separated `Host` allowlist, blocking Host-header poisoning. Set it to your real domain(s). |
 | `CPPQUEST_TRUST_PROXY` | `0` | Read the client address from `X-Forwarded-For`. Set to `1` **only** behind a proxy you control — otherwise any client can spoof its IP and evade every per-IP limit. Leaving it off behind a proxy is also wrong: all traffic then shares one bucket, so one busy user locks out everyone. |
 | `CPPQUEST_MAX_BODY` | `65536` | Max request body in bytes, rejected before parsing. |
-| `CPPQUEST_LOGIN_MAX_FAILS` | `12` | Durable per-account failed-login ceiling, counted in the database so it survives a restart. Keep it above the in-memory bucket (8 per 15 min) so that bucket governs normal traffic and this stays a backstop. |
+| `CPPQUEST_LOGIN_MAX_FAILS` | `12` | Durable failed-login ceiling per **(account, source address)**, counted in the database so it survives a restart. Deliberately not account-wide: that would let anyone who knows your email lock you out. Keep it above the in-memory bucket (8 per 15 min) so that bucket governs normal traffic and this stays a backstop. |
 | `CPPQUEST_LOGIN_FAIL_WINDOW` | `900` | Window in seconds for the counter above. |
 
 ### C++ runner
@@ -305,15 +305,16 @@ everything the frontend needs to animate: `xp_gained`, `events`, `leveled_up`,
 
 ## Deployment
 
-The app ships as a container and is deployed here on **Render's free web service**
-with a **Neon** managed Postgres. Any Docker host works; the notes below are what
-that particular combination requires.
+The app ships as a Docker container and keeps all state in a **managed Postgres**,
+so it runs on any Docker host and needs no persistent disk. It is deployed here on
+**Back4App Containers** with **Neon** Postgres — both free, neither requiring a
+credit card. `render.yaml` keeps the Render path working too.
 
 ### Why Postgres in production
 
-Render's free tier gives the container **no persistent disk**. SQLite would live
-inside the image, so every redeploy and every idle spin-down would take all
-accounts with it. Setting `DATABASE_URL` moves state to Neon, which is durable.
+Free container tiers give you **no persistent disk**. SQLite would live inside
+the image, so every redeploy and every idle spin-down would take all accounts
+with it. Setting `DATABASE_URL` moves state to Neon, which is durable.
 The app runs on either backend unchanged — `backend/db.py` picks its driver from
 `DATABASE_URL` and both engines see the same portable SQL.
 
@@ -335,29 +336,40 @@ and `.secret`) and `.env` are gitignored, so confirm they are absent from
 
 ### 3. Create the service
 
-`render.yaml` is a Render blueprint: Docker runtime, free plan, health check at
-`/api/health`, with the two secrets declared `sync: false` so neither is ever
-committed. Set these in the dashboard:
+Point the host at this repo and let it build `./Dockerfile`. The image needs no
+build args and no volume. Set a health check on `/api/health`, then set:
 
 ```
 CPPQUEST_SECRET=<python -c "import secrets; print(secrets.token_urlsafe(48))">
 CPPQUEST_ENV=production
 CPPQUEST_TRUST_PROXY=1
-CPPQUEST_ALLOWED_HOSTS=<your-service>.onrender.com
 DATABASE_URL=<neon connection string>
+CPPQUEST_PG_POOL=2
 ```
 
-`CPPQUEST_TRUST_PROXY=1` is correct here specifically because Render's proxy sets
-`X-Forwarded-For` and the container is not reachable directly. When you attach a
-custom domain, add it to `CPPQUEST_ALLOWED_HOSTS` — otherwise every request to
-the new hostname is rejected with a 400.
+`CPPQUEST_TRUST_PROXY=1` is correct because the platform's router sets
+`X-Forwarded-For` and the container is not reachable directly. Set it only behind
+a proxy you control — reachable directly, it would let any client spoof its
+address and evade every per-IP limit. `CPPQUEST_PG_POOL=2` trims the pool to fit
+a 256 MB container; the default of 6 is sized for a larger host.
+
+Leave `CPPQUEST_ALLOWED_HOSTS` **unset on the first deploy** — it defaults to `*`,
+and a wrong value rejects every request with a 400, which looks like a broken
+app rather than a misconfigured one. Once the real hostname serves traffic, set it
+to that hostname and redeploy. On Render specifically you can skip this: the app
+reads `RENDER_EXTERNAL_HOSTNAME` and adds the true hostname itself. Add any custom
+domain to the list when you attach one.
+
+`render.yaml` is a Render blueprint — Docker runtime, free plan, health check,
+with both secrets declared `sync: false` so neither is ever committed. Other hosts
+ignore it, so treat its `CPPQUEST_ALLOWED_HOSTS` value as Render-only.
 
 ### 4. Verify the live deployment
 
 Point the adversarial suite at the public URL:
 
 ```bash
-PENTEST_BASE=https://your-service.onrender.com .venv/Scripts/python pentest.py
+PENTEST_BASE=https://your-app.example.com .venv/Scripts/python pentest.py
 ```
 
 Expect `target mode: production`, all checks passing, `/docs` and
@@ -370,15 +382,18 @@ register a user, trigger a redeploy, and log in again. The account must survive.
 
 ### Free-tier behaviour worth knowing
 
-- The service **spins down after ~15 minutes idle**; the next request pays a
-  30-60s cold start. The in-memory rate-limit buckets reset with it, which is
-  exactly why failed logins are also counted in the database.
+- Some free tiers **spin down when idle** (Render: ~15 minutes, then a 30-60s cold
+  start; Back4App does not sleep). The in-memory rate-limit buckets reset with any
+  restart, which is exactly why failed logins are also counted in the database.
 - Neon autosuspends idle compute and drops the TCP connection. The pool recycles
   connections before that and checks them on checkout, so a resume surfaces as a
   short wait rather than a 500.
 - Run **one worker**. The limiter is process-local, so N workers would hand out N
   times the intended allowance. To scale past one process, move those counters
   into Redis first.
+- The container needs **outbound HTTPS** to reach the C++ compiler service. A host
+  that restricts egress breaks `/api/run` and nothing else; see
+  [The C++ code runner](#the-c-code-runner) for the alternate providers.
 
 ---
 
